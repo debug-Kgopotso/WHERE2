@@ -15,10 +15,41 @@ function authHref(path: "/login" | "/signup", next: string | null) {
   return destination === "/" ? path : `${path}?next=${encodeURIComponent(destination)}`;
 }
 
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+      <path
+        d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+      <path
+        d="M4 5 19 20M9.5 9.7A3.5 3.5 0 0 0 12 15.5c.7 0 1.3-.2 1.8-.6M6.2 7.4C4 8.8 2.5 11 2 12c0 0 3.5 6 10 6 1.4 0 2.7-.3 3.8-.8M10.2 6.3A11 11 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.1 3.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function readableAuthError(error: unknown) {
   const message = error instanceof Error ? error.message : "Authentication failed.";
   if (message.includes("is not valid JSON") || message.includes("<!DOCTYPE")) {
     return "The account service returned a web page instead of a sign-in response. Check NEXT_PUBLIC_SUPABASE_URL in frontend/.env.local.";
+  }
+  if (message.toLowerCase().includes("rate limit")) {
+    return "Confirmation emails are paused for a while. Create the user in the Supabase dashboard with Auto Confirm turned on, then sign in here.";
   }
   return message;
 }
@@ -30,6 +61,7 @@ export function AuthForm() {
   const mode = pathname === "/signup" ? "signup" : "signin";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -93,18 +125,32 @@ export function AuthForm() {
             className="h-12 w-full rounded-2xl border border-line bg-bg px-4 outline-none focus:border-ember"
           />
         </label>
-        <label className="block">
-          <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.08em]">Password</span>
-          <input
-            type="password"
-            autoComplete={mode === "signin" ? "current-password" : "new-password"}
-            minLength={8}
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="h-12 w-full rounded-2xl border border-line bg-bg px-4 outline-none focus:border-ember"
-          />
-        </label>
+        <div>
+          <label htmlFor="password" className="mb-2 block font-mono text-[11px] uppercase tracking-[0.08em]">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              minLength={8}
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="h-12 w-full rounded-2xl border border-line bg-bg px-4 pr-12 outline-none focus:border-ember"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-ink-muted hover:text-ink"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
+        </div>
         {errorMessage && <p role="alert" className="text-sm text-error">{errorMessage}</p>}
         {message && <p role="status" className="text-sm text-sage">{message}</p>}
         <button

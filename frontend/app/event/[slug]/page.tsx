@@ -149,47 +149,50 @@ export default async function EventPage({
         >
           The board · {city.name}
         </Link>
-        <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-end md:gap-8">
-          <p className="font-display text-[clamp(104px,18vw,180px)] font-black leading-[0.78] tracking-[-0.045em] text-ember">
-            {start.day}
-          </p>
-          <div className="min-w-0 pb-2">
-            <MonoLabel>
-              {start.monthLong} {start.year}
-              {event.isFeatured ? "  ·  Featured" : ""}
-            </MonoLabel>
-            <h1 className="mt-2 max-w-3xl text-balance font-display text-[clamp(36px,5vw,64px)] font-black leading-[0.95] tracking-[-0.03em]">
-              {event.title}
-            </h1>
-            <p className="mt-3 max-w-xl font-display text-2xl font-medium italic leading-snug tracking-[-0.03em] text-ink-muted">
+        <div className="mt-4 grid items-start gap-5 lg:grid-cols-12 lg:gap-8">
+          <div className="min-w-0 lg:col-span-7">
+            <div className="flex items-end gap-4">
+              <p className="font-display text-[72px] font-black leading-[0.8] tracking-[-0.045em] text-ember sm:text-[88px]">
+                {start.day}
+              </p>
+              <div className="min-w-0 pb-1">
+                <MonoLabel>
+                  {start.monthLong} {start.year}
+                  {event.isFeatured ? "  ·  Featured" : ""}
+                </MonoLabel>
+                <h1 className="mt-1 max-w-xl text-balance font-display text-[clamp(28px,4vw,44px)] font-black leading-[0.95] tracking-[-0.03em]">
+                  {event.title}
+                </h1>
+              </div>
+            </div>
+            <p className="mt-3 max-w-xl font-display text-lg font-medium italic leading-snug tracking-[-0.03em] text-ink-muted">
               {event.dek}
             </p>
+            <MonoLabel className="mt-3 block">
+              {start.time}–{end.time}
+              {"  ·  "}
+              {event.priceLabel}
+              {"  ·  "}
+              {formatKm(km)}
+              {"  ·  "}
+              {event.age}
+              {"  ·  "}
+              {event.venue}
+            </MonoLabel>
+          </div>
+          <div className="lg:col-span-5">
+            <Gallery id={event.id} images={event.images} alt={event.title} />
           </div>
         </div>
-        <MonoLabel className="mt-6 block">
-          {start.day} {start.monthShort} {start.year}
-          {"  ·  "}
-          {start.time}–{end.time}
-          {"  ·  "}
-          {event.priceLabel}
-          {"  ·  "}
-          {formatKm(km)}
-          {"  ·  "}
-          {event.age}
-        </MonoLabel>
       </Container>
 
-      <div className="mt-8">
-        <Gallery id={event.id} images={event.images} alt={event.title} />
-      </div>
-
-      <Container className="grid gap-10 py-10 lg:grid-cols-12 lg:gap-16 lg:py-14">
+      <Container className="grid gap-8 py-8 lg:grid-cols-12 lg:gap-10 lg:py-10">
         <div className="lg:col-span-7">
           <div className="space-y-5">
             {paragraphs.map((paragraph, index) => (
               <p
                 key={paragraph.slice(0, 24)}
-                className={index === 0 ? "drop-cap text-[16px] leading-relaxed" : "text-[16px] leading-relaxed"}
+                className={index === 0 && paragraph.length > 140 ? "drop-cap text-[15px] leading-relaxed" : "text-[15px] leading-relaxed"}
               >
                 {paragraph}
               </p>
@@ -199,13 +202,13 @@ export default async function EventPage({
             <MonoLabel>Host</MonoLabel>
             {event.locationName ? (
               <div className="mt-3">
-                <span className="font-display text-3xl font-bold tracking-[-0.03em]">{event.host.name}</span>
+                <span className="font-display text-2xl font-bold tracking-[-0.03em]">{event.host.name}</span>
                 <span className="mt-2 block max-w-md text-[15px] leading-relaxed text-ink-muted">{event.host.bio}</span>
                 <MonoLabel className="mt-3">{event.host.neighborhood}</MonoLabel>
               </div>
             ) : (
               <Link href={`/host/${event.host.slug}`} className="mt-3 block group">
-                <span className="font-display text-3xl font-bold tracking-[-0.03em] group-hover:text-ember">
+                <span className="font-display text-2xl font-bold tracking-[-0.03em] group-hover:text-ember">
                   {event.host.name}
                 </span>
                 <span className="mt-2 block max-w-md text-[15px] leading-relaxed text-ink-muted">
@@ -217,17 +220,17 @@ export default async function EventPage({
           </div>
         </div>
         <aside className="lg:col-span-5 lg:self-start">
-          <div className="relative rounded-card border border-line bg-surface p-6 shadow-card lg:sticky lg:top-[calc(var(--header-h)+20px)]">
+          <div className="relative rounded-card border border-line bg-surface p-5 shadow-card lg:sticky lg:top-[calc(var(--header-h)+16px)]">
             <div className="flex items-start justify-between gap-3">
               <MonoLabel>The door</MonoLabel>
               <SaveButton id={event.id} tone="ink" />
             </div>
-            <p className="mt-3 font-display text-5xl font-black tracking-[-0.04em]">{event.priceLabel}</p>
+            <p className="mt-2 font-display text-3xl font-black tracking-[-0.04em]">{event.priceLabel}</p>
             <p className="mt-2 text-[15px] text-ink-muted">{travelEstimate(km)} from {city.name}.</p>
             <div className="mt-6 space-y-4 border-t border-line pt-5">
               <div>
                 <MonoLabel>Venue</MonoLabel>
-                <p className="mt-2 font-display text-2xl font-bold tracking-[-0.03em]">{event.venue}</p>
+                <p className="mt-1 font-display text-xl font-bold tracking-[-0.03em]">{event.venue}</p>
                 <p className="mt-1 text-[15px] leading-relaxed text-ink-muted">{event.address}</p>
               </div>
               <div className="flex gap-6">

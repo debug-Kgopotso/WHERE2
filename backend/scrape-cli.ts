@@ -1,7 +1,9 @@
+import path from "node:path";
 import { loadEnvConfig } from "@next/env";
 import { runEventScraper } from "./scrape-events";
 
 loadEnvConfig(process.cwd());
+loadEnvConfig(path.join(process.cwd(), "frontend"));
 
 runEventScraper()
   .then((result) => {
