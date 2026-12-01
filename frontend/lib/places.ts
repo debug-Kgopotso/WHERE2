@@ -6,6 +6,7 @@ export type KnownPlace = {
   lat: number;
   lng: number;
   country: string;
+  placeId?: string;
 };
 
 const EXTRA_PLACES: KnownPlace[] = [

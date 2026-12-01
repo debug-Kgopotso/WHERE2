@@ -29,8 +29,17 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const authScreen = pathname === "/login" || pathname === "/signup";
+  const publicFile = /\.[a-z0-9]+$/i.test(pathname);
+  const browsingEvent = pathname.startsWith("/event/") && !pathname.endsWith("/edit");
+  const browsingHost = pathname.startsWith("/host/") && pathname !== "/host/new";
   const publicRoute =
     authScreen ||
+    publicFile ||
+    pathname === "/" ||
+    browsingEvent ||
+    browsingHost ||
+    pathname.startsWith("/go/") ||
+    pathname === "/api/locations" ||
     pathname === "/auth/callback" ||
     pathname === "/api/cron/scrape-events";
 

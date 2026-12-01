@@ -50,6 +50,23 @@ async function findEvent(slug: string) {
   return eventFromDatabaseRow(byId.data) ?? getEventBySlug(slug);
 }
 
+async function galleryFor(eventId: string, fallback: string[]) {
+  const supabase = createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("event_images")
+    .select("url, sort_order")
+    .eq("event_id", eventId)
+    .order("sort_order", { ascending: true });
+  if (error) {
+    console.error("Could not load event photos.", error.message);
+    return fallback;
+  }
+  const urls = (data ?? [])
+    .map((row) => (typeof row.url === "string" ? row.url : ""))
+    .filter((url) => url.startsWith("https://") || url.startsWith("/"));
+  return urls.length > 0 ? urls : fallback;
+}
+
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const event = await findEvent(params.slug);
   if (!event) return { title: "This one left early" };
@@ -71,8 +88,19 @@ export default async function EventPage({
   params: { slug: string };
   searchParams: Search;
 }) {
-  const event = await findEvent(params.slug);
-  if (!event) notFound();
+  const loaded = await findEvent(params.slug);
+  if (!loaded) notFound();
+  const event = { ...loaded, images: await galleryFor(loaded.id, loaded.images) };
+  const supabase = createSupabaseServerClient();
+  const { data: auth } = await supabase.auth.getUser();
+  const { data: ownership } = await supabase
+    .from("events")
+    .select("user_id, source")
+    .eq("id", event.id)
+    .maybeSingle();
+  const canManage = Boolean(
+    auth.user && ownership?.user_id === auth.user.id && ownership.source === "host",
+  );
 
   const defaultCity = getCity(event.citySlug);
   const placeName = firstParam(searchParams.location);
@@ -179,6 +207,14 @@ export default async function EventPage({
               {"  ·  "}
               {event.venue}
             </MonoLabel>
+            {canManage && (
+              <Link
+                href={`/event/${event.slug}/edit`}
+                className="mt-4 inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-semibold hover:border-ember"
+              >
+                Edit event
+              </Link>
+            )}
           </div>
           <div className="lg:col-span-5">
             <Gallery id={event.id} images={event.images} alt={event.title} />
@@ -232,6 +268,13 @@ export default async function EventPage({
                 <MonoLabel>Venue</MonoLabel>
                 <p className="mt-1 font-display text-xl font-bold tracking-[-0.03em]">{event.venue}</p>
                 <p className="mt-1 text-[15px] leading-relaxed text-ink-muted">{event.address}</p>
+                <iframe
+                  title={`Map of ${event.venue}`}
+                  className="mt-3 h-40 w-full rounded-2xl border border-line"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  src={`https://maps.google.com/maps?q=${event.lat},${event.lng}&z=15&output=embed`}
+                />
               </div>
               <div className="flex gap-6">
                 <div>
@@ -274,9 +317,9 @@ export default async function EventPage({
       {related.length > 0 && (
         <Container className="pb-4">
           <MonoLabel>Also in {city.name}</MonoLabel>
-          <div className="mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-8">
+          <div className="mt-5 grid grid-cols-2 gap-3 pb-8 md:grid-cols-3 md:gap-5">
             {related.map((item) => (
-              <div key={item.id} className="w-[82%] shrink-0 snap-start sm:w-[48%] lg:w-[32%]">
+              <div key={item.id}>
                 <EventCard
                   event={item}
                   distanceKm={distanceKm(city, item)}

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Discovery } from "@/components/home/discovery";
 import { getCity } from "@/lib/cities";
 import { firstParam, siteUrl } from "@/lib/cn";
-import { EMPTY_FILTERS, filterKey, parseFilters, pickHero } from "@/lib/feed";
+import { EMPTY_FILTERS, filterKey, parseFilters } from "@/lib/feed";
 import { distanceKm } from "@/lib/geo";
 import { eventFromDatabaseRow } from "@/lib/event-record";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -72,7 +72,6 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
     .filter((event) => new Date(event.endAt).getTime() >= Date.now())
     .filter((event) => distanceKm(city, event) <= 250);
   const catalogue = databaseEvents;
-  const hero = pickHero(catalogue);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "ItemList",
@@ -89,7 +88,12 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <h1 className="sr-only">Where to in {city.name}</h1>
-      <Discovery city={city} catalogue={catalogue} hero={hero} initialFilters={filters} />
+      <Discovery
+        city={city}
+        catalogue={catalogue}
+        initialFilters={filters}
+        placed={city.slug === "selected-location" || Boolean(firstParam(searchParams.city))}
+      />
     </>
   );
 }

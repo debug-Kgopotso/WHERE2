@@ -127,8 +127,9 @@ export function applyFilters(
       return true;
     })
     .sort((a, b) => {
-      if (a.event.isFeatured !== b.event.isFeatured) return a.event.isFeatured ? -1 : 1;
-      return new Date(a.event.startAt).getTime() - new Date(b.event.startAt).getTime();
+      const day = zoned(a.event.startAt).key.localeCompare(zoned(b.event.startAt).key);
+      if (day !== 0) return day;
+      return a.distanceKm - b.distanceKm;
     });
 }
 

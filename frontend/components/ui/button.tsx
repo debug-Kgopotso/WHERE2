@@ -7,7 +7,7 @@ type Size = "md" | "lg";
 
 const variants: Record<Variant, string> = {
   primary:
-    "btn-shimmer bg-ember text-near-black shadow-ember hover:brightness-[1.04]",
+    "btn-shimmer btn-ember text-near-black shadow-ember hover:brightness-[1.04]",
   secondary: "bg-sage-soft text-sage hover:bg-sage-soft/80",
   ghost: "border border-line bg-transparent text-ink hover:bg-surface",
   inverse:

@@ -53,10 +53,22 @@ html {
 body {
   min-height: 100%;
   overflow-x: clip;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 70% 42% at 0% -8%, color-mix(in srgb, var(--ember) 22%, transparent), transparent 62%),
+    radial-gradient(ellipse 55% 36% at 100% 0%, color-mix(in srgb, var(--sage) 18%, transparent), transparent 58%);
   color: var(--ink);
   font-family: var(--font-geist-sans), sans-serif;
   text-rendering: optimizeLegibility;
+}
+
+.btn-ember {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 24%, var(--ember)),
+    var(--ember) 46%,
+    color-mix(in srgb, black 14%, var(--ember))
+  );
 }
 
 ::selection {

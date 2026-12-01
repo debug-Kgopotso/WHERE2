@@ -78,6 +78,10 @@ export function LocationSwitcher() {
           country: nextPlace.country,
         }),
       });
+      if (response.status === 401) {
+        setRefreshNotice("");
+        return;
+      }
       if (!response.ok) {
         const body = (await response.json()) as { error?: string };
         throw new Error(body.error ?? "Could not refresh event listings.");
@@ -103,8 +107,8 @@ export function LocationSwitcher() {
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
-        const lat = Number(position.coords.latitude.toFixed(3));
-        const lng = Number(position.coords.longitude.toFixed(3));
+        const lat = Number(position.coords.latitude.toFixed(6));
+        const lng = Number(position.coords.longitude.toFixed(6));
         try {
           const response = await fetch(`/api/locations?lat=${lat}&lng=${lng}`);
           const body = (await response.json()) as { place?: Place; error?: string };
@@ -156,12 +160,8 @@ export function LocationSwitcher() {
     if (stored) {
       setPlace(stored);
       setCurrentLocation(stored);
-      return;
     }
-    if (currentParams.has("city") || localStorage.getItem("where2-location-attempted")) return;
-    localStorage.setItem("where2-location-attempted", "true");
-    useGps();
-  }, [currentParams, isEventView, setCurrentLocation, useGps]);
+  }, [currentParams, isEventView, setCurrentLocation]);
 
   useEffect(() => {
     if (!open || query.trim().length < 2) {
@@ -173,24 +173,32 @@ export function LocationSwitcher() {
       setSearching(true);
       setGpsError("");
       try {
-        const response = await fetch(`/api/locations?q=${encodeURIComponent(query.trim())}`, {
+        const nearLat = currentParams.get("lat");
+        const nearLng = currentParams.get("lng");
+        const near = nearLat && nearLng ? `&nearLat=${encodeURIComponent(nearLat)}&nearLng=${encodeURIComponent(nearLng)}` : "";
+        const response = await fetch(`/api/locations?q=${encodeURIComponent(query.trim())}${near}`, {
           signal: controller.signal,
         });
         const body = (await response.json()) as { places?: Place[]; error?: string };
+        if (response.status === 404) {
+          setPlaces([]);
+          return;
+        }
         if (!response.ok) throw new Error(body.error ?? "Location search failed.");
         setPlaces(body.places ?? []);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
+        setPlaces([]);
         setGpsError(error instanceof Error ? error.message : "Location search failed.");
       } finally {
         setSearching(false);
       }
-    }, 1_100);
+    }, 300);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query]);
+  }, [currentParams, open, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -285,11 +293,11 @@ export function LocationSwitcher() {
                 Uses your approximate location. You can search for any other place instead.
               </p>
               <label className="mt-5 block">
-                <span className="sr-only">Search any city, town, or place</span>
+                <span className="sr-only">Search a street address, suburb, or city</span>
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search any city, town, or place"
+                  placeholder="Search a street address, suburb, or city"
                   className="h-12 w-full rounded-2xl border border-line bg-surface px-4 font-sans text-[15px] text-ink outline-none placeholder:text-ink-muted"
                   autoFocus
                 />

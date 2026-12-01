@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { EmptyBoard } from "@/components/home/empty-board";
 import { FeedBoard } from "@/components/home/feed-board";
-import { TonightHero } from "@/components/home/tonight-hero";
 import { Container } from "@/components/ui/container";
 import { MonoLabel } from "@/components/ui/mono-label";
 import { CATEGORIES } from "@/lib/categories";
@@ -53,13 +52,13 @@ const NEAR: Array<{ id: DistanceFilter; label: string }> = [
 export function Discovery({
   city,
   catalogue,
-  hero,
   initialFilters,
+  placed,
 }: {
   city: City;
   catalogue: EventItem[];
-  hero: EventItem | null;
   initialFilters: Filters;
+  placed: boolean;
 }) {
   const router = useRouter();
   const serverKey = `${city.slug}|${filterKey(initialFilters)}`;
@@ -108,121 +107,54 @@ export function Discovery({
     () => applyFilters(catalogue, filters, city),
     [catalogue, filters, city],
   );
-  const idle = filterKey(filters) === filterKey(EMPTY_FILTERS);
-  const board = idle && hero ? ranked.filter((row) => row.event.id !== hero.id) : ranked;
+  const board = ranked;
   const feed = useMemo(() => buildFeed(board), [board]);
+  const location = {
+    name: city.name,
+    lat: city.lat,
+    lng: city.lng,
+    country: city.country,
+  };
 
   useEffect(() => {
-    document.documentElement.dataset.cover = idle && hero ? "photo" : "paper";
-  }, [idle, hero]);
+    document.documentElement.dataset.cover = "paper";
+  }, []);
 
   return (
     <div>
-      {idle ? (
-        hero ? <TonightHero event={hero} city={city} /> : <QuietCover city={city.name} />
-      ) : (
-        <div className="h-[var(--header-h)]" />
-      )}
-      <div className="sticky top-[var(--header-h)] z-30 border-b border-line bg-bg/90 backdrop-blur-md">
+      <div className="h-[var(--header-h)]" />
+      <div className="relative sticky top-[var(--header-h)] z-30 border-b border-line bg-gradient-to-b from-bg/95 to-bg/80 backdrop-blur-md">
         <Container className="py-3">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <MonoLabel>
-                  The board · {city.name}
-                </MonoLabel>
-                <MonoLabel tone="ink">{String(ranked.length).padStart(2, "0")} on</MonoLabel>
-              </div>
-              <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {CATEGORIES.map((category) => {
-                  const active = filters.category === category;
-                  return (
-                    <button
-                      key={category}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => commit({ ...filters, category })}
-                      className={cn(
-                        "relative shrink-0 snap-start rounded-full px-3 py-2 font-mono text-[11px] uppercase tracking-[0.08em]",
-                        active ? "text-ember" : "text-ink-muted hover:text-ink",
-                      )}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="category-plate"
-                          className="absolute inset-0 rounded-full bg-ember-soft"
-                          transition={springSnappy}
-                        />
-                      )}
-                      <span className="relative">{category}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <MonoLabel>The board · {city.name}</MonoLabel>
+            <MonoLabel tone="ink">{String(ranked.length).padStart(2, "0")} on</MonoLabel>
+          </div>
+          <div className="mt-3 flex items-start gap-2">
             <CitySearch
               catalogue={catalogue}
-              activeLocation={{
-                name: city.name,
-                lat: city.lat,
-                lng: city.lng,
-                country: city.country,
-              }}
+              activeLocation={location}
               query={filters.q}
               onQuery={(q) => commit({ ...filters, q }, 220)}
             />
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-            <SelectFilter
-              label="When"
-              value={filters.when}
-              options={WHEN}
-              onChange={(when) => commit({ ...filters, when })}
+            <FilterMenu
+              filters={filters}
+              onChange={commit}
+              onClear={() => commit({ ...EMPTY_FILTERS, q: filters.q })}
             />
-            <SelectFilter
-              label="Price"
-              value={filters.price}
-              options={PRICE}
-              onChange={(price) => commit({ ...filters, price })}
-            />
-            <SelectFilter
-              label="Near"
-              value={filters.km}
-              options={NEAR}
-              onChange={(km) => commit({ ...filters, km })}
-            />
-            {!idle && (
-              <button
-                type="button"
-                onClick={() => commit({ ...EMPTY_FILTERS })}
-                className="font-mono text-[11px] uppercase tracking-[0.08em] text-sage"
-              >
-                Clear
-              </button>
-            )}
           </div>
         </Container>
       </div>
       <Container className="py-8 md:py-12">
-        {board.length === 0 ? (
-          ranked.length > 0 && hero ? (
-            <p className="max-w-xl font-display text-4xl font-medium italic leading-tight tracking-[-0.03em] md:text-5xl">
-              That’s the one worth leaving the house for.
-            </p>
-          ) : (
+        {!placed ? (
+          <DeviceLocation />
+        ) : board.length === 0 ? (
             <EmptyBoard searching={filters.q.length > 0} onClear={() => commit({ ...EMPTY_FILTERS })} />
-          )
         ) : (
           <FeedBoard
             items={feed}
             citySlug={city.slug}
             signature={filterKey(filters)}
-            activeLocation={{
-              name: city.name,
-              lat: city.lat,
-              lng: city.lng,
-              country: city.country,
-            }}
+            activeLocation={location}
           />
         )}
       </Container>
@@ -230,16 +162,173 @@ export function Discovery({
   );
 }
 
-function QuietCover({ city }: { city: string }) {
+function DeviceLocation() {
+  const router = useRouter();
+  const [message, setMessage] = useState("Allow location to see events near you, closest first.");
+  const [busy, setBusy] = useState(false);
+
+  async function locate() {
+    if (!navigator.geolocation) {
+      setMessage("This device cannot share its location. Search for a place instead.");
+      return;
+    }
+    setBusy(true);
+    setMessage("Finding events near you…");
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const lat = Number(position.coords.latitude.toFixed(6));
+        const lng = Number(position.coords.longitude.toFixed(6));
+        try {
+          const response = await fetch(`/api/locations?lat=${lat}&lng=${lng}`);
+          const body = (await response.json()) as {
+            place?: { name: string; label: string; lat: number; lng: number; country?: string };
+          };
+          const place = body.place ?? { name: "Near you", label: "Near you", lat, lng, country: "South Africa" };
+          localStorage.setItem("where2-location", JSON.stringify(place));
+          const next = new URLSearchParams({
+            location: place.name,
+            lat: String(place.lat),
+            lng: String(place.lng),
+          });
+          if (place.country) next.set("country", place.country);
+          router.replace(`/?${next.toString()}`);
+        } catch {
+          setBusy(false);
+          setMessage("Location was found, but the place name could not be loaded. Try again.");
+        }
+      },
+      () => {
+        setBusy(false);
+        setMessage("Location access was not allowed. You can search for a place above, or try again.");
+      },
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
+    );
+  }
+
+  useEffect(() => {
+    void locate();
+  }, [router]);
+
   return (
-    <section className="flex min-h-[60vh] items-end bg-bg pt-[var(--header-h)]">
-      <Container className="pb-10">
-        <MonoLabel>Tonight · {city}</MonoLabel>
-        <h2 className="mt-4 max-w-3xl font-display text-[clamp(56px,8vw,96px)] font-black leading-[0.95] tracking-[-0.03em]">
-          Nothing on tonight. Yet.
-        </h2>
-      </Container>
-    </section>
+    <div className="max-w-xl">
+      <h2 className="font-display text-4xl font-black tracking-[-0.03em]">Events near you</h2>
+      <p className="mt-3 text-ink-muted">{message}</p>
+      <button
+        type="button"
+        onClick={() => void locate()}
+        disabled={busy}
+        className="mt-5 h-12 rounded-full bg-ember px-5 font-semibold text-near-black disabled:opacity-60"
+      >
+        {busy ? "Finding you…" : "Use my location"}
+      </button>
+    </div>
+  );
+}
+
+function activeFilterCount(filters: Filters) {
+  return [filters.category !== "All", filters.when !== "any", filters.price !== "any", filters.km !== "any"].filter(Boolean).length;
+}
+
+function FilterMenu({
+  filters,
+  onChange,
+  onClear,
+}: {
+  filters: Filters;
+  onChange: (next: Filters, delay?: number) => void;
+  onClear: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const count = activeFilterCount(filters);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (!panel.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
+
+  return (
+    <div ref={panel}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex h-11 min-w-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold touch-manipulation"
+      >
+        Filters
+        {count > 0 && (
+          <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ember px-1 text-[11px] text-near-black">
+            {count}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Event filters"
+          className="absolute left-4 right-4 top-full z-40 mt-2 max-h-[min(70dvh,32rem)] overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-card sm:left-auto sm:right-4 sm:w-[22rem] sm:pb-4"
+        >
+          <fieldset>
+            <legend className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">Category</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {CATEGORIES.map((category) => {
+                const active = filters.category === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChange({ ...filters, category })}
+                    className={cn(
+                      "relative min-h-11 rounded-full px-3 font-mono text-[11px] uppercase tracking-[0.08em] touch-manipulation",
+                      active ? "text-ember" : "text-ink-muted",
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="category-plate"
+                        className="absolute inset-0 rounded-full bg-ember-soft"
+                        transition={springSnappy}
+                      />
+                    )}
+                    <span className="relative">{category}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          <div className="mt-4 grid gap-3">
+            <SelectFilter label="When" value={filters.when} options={WHEN} onChange={(when) => onChange({ ...filters, when })} />
+            <SelectFilter label="Price" value={filters.price} options={PRICE} onChange={(price) => onChange({ ...filters, price })} />
+            <SelectFilter label="Near" value={filters.km} options={NEAR} onChange={(km) => onChange({ ...filters, km })} />
+          </div>
+          {count > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onClear();
+                setOpen(false);
+              }}
+              className="mt-4 min-h-11 w-full rounded-full font-mono text-[11px] uppercase tracking-[0.08em] text-sage touch-manipulation"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -255,24 +344,19 @@ function SelectFilter<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <label className="inline-flex items-center gap-2">
-      <MonoLabel>{label}</MonoLabel>
-      <span className="relative">
-        <select
-          value={value}
-          onChange={(event) => onChange(event.target.value as T)}
-          className="cursor-pointer appearance-none bg-transparent py-1 pr-4 font-mono text-[11px] uppercase tracking-[0.08em] text-ink outline-none"
-        >
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <span aria-hidden className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-ink-muted">
-          ⌄
-        </span>
-      </span>
+    <label className="block">
+      <span className="mb-1 block font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className="h-12 w-full rounded-2xl border border-line bg-bg px-3 text-base text-ink outline-none focus:border-ember"
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
     </label>
   );
 }
@@ -292,7 +376,7 @@ function CitySearch({
   const hits = query.trim() ? searchEvents(catalogue, query) : [];
 
   return (
-    <div className="relative w-full lg:w-80">
+    <div className="relative min-w-0 flex-1">
       <label className="sr-only" htmlFor="board-search">
         Search events in this city
       </label>
@@ -307,12 +391,12 @@ function CitySearch({
         onFocus={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 140)}
         placeholder="Search the city"
-        className="h-11 w-full border-b border-line bg-transparent font-display text-[22px] italic tracking-[-0.03em] text-ink outline-none placeholder:text-ink-muted focus:border-ember"
+        className="h-12 w-full rounded-2xl border border-line bg-bg px-3 text-base text-ink outline-none placeholder:text-ink-muted focus:border-ember"
       />
       {open && query.trim().length > 0 && (
         <ul
           role="listbox"
-          className="absolute right-0 z-20 mt-2 w-full overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
+          className="mt-2 overflow-hidden rounded-2xl border border-line bg-bg"
         >
           {hits.length === 0 ? (
             <li className="px-4 py-4 font-display text-lg italic text-ink-muted">Nothing under that name.</li>

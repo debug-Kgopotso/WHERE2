@@ -6,7 +6,7 @@ import { CATEGORIES } from "@/lib/categories";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { MonoLabel } from "@/components/ui/mono-label";
 
-type Place = { name: string; label: string; lat: number; lng: number };
+type Place = { name: string; label: string; lat: number; lng: number; placeId?: string };
 
 async function compressImage(file: File) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -57,7 +57,7 @@ export function NewEventForm() {
   const [price, setPrice] = useState("");
   const [ageRestriction, setAgeRestriction] = useState("");
   const [ticketUrl, setTicketUrl] = useState("");
-  const [image, setImage] = useState<File | null>(null);
+  const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -69,17 +69,23 @@ export function NewEventForm() {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(`/api/locations?q=${encodeURIComponent(query.trim())}`, {
+        const near = place ? `&nearLat=${place.lat}&nearLng=${place.lng}` : "";
+        const response = await fetch(`/api/locations?q=${encodeURIComponent(query.trim())}${near}`, {
           signal: controller.signal,
         });
         const body = (await response.json()) as { places?: Place[]; error?: string };
+        if (response.status === 404) {
+          setPlaces([]);
+          return;
+        }
         if (!response.ok) throw new Error(body.error ?? "Location search failed.");
         setPlaces(body.places ?? []);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
+        setPlaces([]);
         setErrorMessage(error instanceof Error ? error.message : "Location search failed.");
       }
-    }, 1_100);
+    }, 300);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -93,8 +99,12 @@ export function NewEventForm() {
       setErrorMessage("Choose a result from the location search.");
       return;
     }
-    if (!image) {
-      setErrorMessage("Choose an event image.");
+    if (images.length === 0) {
+      setErrorMessage("Choose at least one event image.");
+      return;
+    }
+    if (images.length > 6) {
+      setErrorMessage("Choose up to 6 images. The first one is the thumbnail.");
       return;
     }
     if (endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
@@ -121,26 +131,31 @@ export function NewEventForm() {
     }
 
     setBusy(true);
-    let uploadedPath = "";
+    const uploadedPaths: string[] = [];
     try {
       const supabase = createSupabaseBrowserClient();
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (!userData.user) throw new Error("Sign in before posting an event.");
 
-      const compressed = await compressImage(image);
       const eventSlug = `${slugify(title)}-${crypto.randomUUID().slice(0, 8)}`;
-      uploadedPath = `${userData.user.id}/${crypto.randomUUID()}.webp`;
-      const { error: uploadError } = await supabase.storage
-        .from("event-images")
-        .upload(uploadedPath, compressed, {
-          contentType: "image/webp",
-          cacheControl: "31536000",
-          upsert: false,
-        });
-      if (uploadError) throw uploadError;
+      const stored = [];
+      for (const file of images) {
+        const compressed = await compressImage(file);
+        const path = `${userData.user.id}/${crypto.randomUUID()}.webp`;
+        const { error: uploadError } = await supabase.storage
+          .from("event-images")
+          .upload(path, compressed, {
+            contentType: "image/webp",
+            cacheControl: "31536000",
+            upsert: false,
+          });
+        if (uploadError) throw uploadError;
+        uploadedPaths.push(path);
+        const { data: publicUrl } = supabase.storage.from("event-images").getPublicUrl(path);
+        stored.push({ url: publicUrl.publicUrl, storage_path: path });
+      }
 
-      const { data: publicUrl } = supabase.storage.from("event-images").getPublicUrl(uploadedPath);
       const { data: inserted, error: insertError } = await supabase
         .from("events")
         .insert({
@@ -154,6 +169,8 @@ export function NewEventForm() {
           city: place.name,
           lat: place.lat,
           lng: place.lng,
+          place_id: place.placeId ?? null,
+          place_label: place.label,
           start_at: new Date(startAt).toISOString(),
           end_at: endAt ? new Date(endAt).toISOString() : null,
           price_info: price.trim() || "See event listing",
@@ -162,16 +179,29 @@ export function NewEventForm() {
           source_name: "Event host",
           has_live_tickets: false,
           external_ticket_url: safeTicketUrl || null,
-          poster_url: publicUrl.publicUrl,
+          poster_url: stored[0]?.url ?? null,
           status: "approved",
         })
-        .select("slug")
+        .select("id, slug")
         .single();
-      if (insertError) {
-        const { error: cleanupError } = await supabase.storage.from("event-images").remove([uploadedPath]);
-        if (cleanupError) console.error("Could not remove event image after failed event creation.", cleanupError.message);
-        uploadedPath = "";
-        throw insertError;
+      if (insertError || !inserted) {
+        const { error: cleanupError } = await supabase.storage.from("event-images").remove(uploadedPaths);
+        if (cleanupError) console.error("Could not remove event images after failed event creation.", cleanupError.message);
+        throw insertError ?? new Error("Could not publish the event.");
+      }
+
+      const { error: galleryError } = await supabase.from("event_images").insert(
+        stored.map((photo, sortOrder) => ({
+          event_id: inserted.id,
+          url: photo.url,
+          storage_path: photo.storage_path,
+          sort_order: sortOrder,
+        })),
+      );
+      if (galleryError) {
+        await supabase.from("events").delete().eq("id", inserted.id);
+        await supabase.storage.from("event-images").remove(uploadedPaths);
+        throw galleryError;
       }
 
       router.push(`/event/${inserted.slug}`);
@@ -275,14 +305,16 @@ export function NewEventForm() {
             placeholder="https://"
           />
         </Field>
-        <Field label="Event image (compressed to max 800 × 600, 512 KB)">
+        <Field label="Photos, up to 6. The first photo is the thumbnail.">
           <input
             required
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => setImage(event.target.files?.[0] ?? null)}
+            multiple
+            onChange={(event) => setImages(Array.from(event.target.files ?? []).slice(0, 6))}
             className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
           />
+          {images.length > 0 && <span className="mt-2 block text-xs text-ink-muted">{images.length} selected</span>}
         </Field>
         {errorMessage && <p role="alert" className="text-sm text-error">{errorMessage}</p>}
         <button

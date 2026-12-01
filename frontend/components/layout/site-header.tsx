@@ -16,10 +16,12 @@ export function SiteHeader() {
   const savedIds = useSaves((state) => state.savedIds);
   const [ready, setReady] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const overlay = pathname === "/";
   const authScreen = pathname === "/login" || pathname === "/signup";
 
   useEffect(() => setReady(true), []);
+  useEffect(() => setMenuOpen(false), [pathname]);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
@@ -56,7 +58,15 @@ export function SiteHeader() {
             <LocationSwitcher />
           </Suspense>
         )}
-        <nav className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        <button
+          type="button"
+          className="ml-auto inline-flex h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink sm:hidden"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          Menu
+        </button>
+        <nav className="ml-auto hidden shrink-0 items-center gap-1 sm:flex sm:gap-2">
           <Suspense
             fallback={
               <Link
@@ -99,6 +109,21 @@ export function SiteHeader() {
           <ThemeToggle />
         </nav>
       </Container>
+      {menuOpen && (
+        <nav className="absolute inset-x-4 top-[calc(100%+0.5rem)] z-40 rounded-3xl border border-line bg-surface p-2 shadow-card sm:hidden">
+          <BoardLink className="flex min-h-11 items-center rounded-2xl px-3 text-sm font-semibold text-ink" />
+          <Link href="/saved" className="flex min-h-11 items-center rounded-2xl px-3 text-sm font-semibold text-ink">
+            Saved{ready && savedIds.length > 0 ? ` ${savedIds.length}` : ""}
+          </Link>
+          <Link href="/host/new" className="flex min-h-11 items-center rounded-2xl px-3 text-sm font-semibold text-ink">
+            Post event
+          </Link>
+          <div className="flex min-h-11 items-center justify-between px-3">
+            <AuthStatus />
+            <ThemeToggle />
+          </div>
+        </nav>
+      )}
     </header>
   );
 }
