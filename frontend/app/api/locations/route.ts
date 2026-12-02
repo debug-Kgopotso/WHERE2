@@ -234,24 +234,24 @@ async function locationIqPlaces(query: string): Promise<KnownPlace[]> {
     address?: { country?: string };
   }[];
   if (!Array.isArray(results)) return [];
-  return results
-    .map((result) => {
-      const lat = Number(result.lat);
-      const lng = Number(result.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-      const name = result.display_place || result.display_name?.split(",")[0] || "Place";
-      const lastWord = name.split(/\s+/).at(-1)?.toLowerCase().replace(".", "") ?? "";
-      if (STREET_WORDS.has(lastWord)) return null;
-      return {
+  return results.flatMap((result) => {
+    const lat = Number(result.lat);
+    const lng = Number(result.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    const name = result.display_place || result.display_name?.split(",")[0] || "Place";
+    const lastWord = name.split(/\s+/).at(-1)?.toLowerCase().replace(".", "") ?? "";
+    if (STREET_WORDS.has(lastWord)) return [];
+    return [
+      {
         name,
         label: result.display_name || result.display_place || "",
         lat,
         lng,
         country: result.address?.country || "South Africa",
         placeId: result.place_id ? `locationiq:${result.place_id}` : undefined,
-      } satisfies KnownPlace;
-    })
-    .filter(finitePlace);
+      } satisfies KnownPlace,
+    ];
+  });
 }
 
 type StreetAddress = {
@@ -346,7 +346,10 @@ function placeFromMapbox(feature: MapboxFeature): KnownPlace | null {
   const lat = properties.coordinates?.latitude ?? feature.geometry?.coordinates?.[1];
   if (typeof lat !== "number" || typeof lng !== "number") return null;
   const area = [context.neighborhood?.name, context.locality?.name, context.place?.name, context.region?.name].filter(
-    (part, index, parts): part is string => Boolean(part) && parts.indexOf(part) === index && !/ward/i.test(part),
+    (part, index, parts): part is string => {
+      if (!part || /ward/i.test(part)) return false;
+      return parts.indexOf(part) === index;
+    },
   );
   const kind = properties.feature_type;
   const named = properties.name?.trim() && !/ward/i.test(properties.name) ? properties.name.trim() : "";
@@ -453,12 +456,12 @@ async function googlePlaces(query: string): Promise<KnownPlace[]> {
   if (suggestions.status !== "OK" || !suggestions.predictions?.length) return [];
   const detailed = await Promise.all(
     suggestions.predictions.slice(0, 5).map(async (prediction) => {
-      if (!prediction.place_id) return null;
+      if (!prediction.place_id) return [];
       const details = await fetch(
         `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(prediction.place_id)}&fields=name,formatted_address,geometry,place_id&key=${encodeURIComponent(key)}`,
         { signal: AbortSignal.timeout(8_000) },
       );
-      if (!details.ok) return null;
+      if (!details.ok) return [];
       const body = (await details.json()) as {
         result?: {
           name?: string;
@@ -468,18 +471,20 @@ async function googlePlaces(query: string): Promise<KnownPlace[]> {
         };
       };
       const location = body.result?.geometry?.location;
-      if (!body.result || typeof location?.lat !== "number" || typeof location.lng !== "number") return null;
-      return {
-        name: body.result.name || prediction.structured_formatting?.main_text || prediction.description || "Place",
-        label: body.result.formatted_address || prediction.description || "",
-        lat: location.lat,
-        lng: location.lng,
-        country: "South Africa",
-        placeId: body.result.place_id || prediction.place_id,
-      } satisfies KnownPlace;
+      if (!body.result || typeof location?.lat !== "number" || typeof location.lng !== "number") return [];
+      return [
+        {
+          name: body.result.name || prediction.structured_formatting?.main_text || prediction.description || "Place",
+          label: body.result.formatted_address || prediction.description || "",
+          lat: location.lat,
+          lng: location.lng,
+          country: "South Africa",
+          placeId: body.result.place_id || prediction.place_id,
+        } satisfies KnownPlace,
+      ];
     }),
   );
-  return detailed.filter((place): place is KnownPlace => place !== null);
+  return detailed.flat();
 }
 
 type PhotonFeature = {
