@@ -184,7 +184,7 @@ async function locationIqAddresses(
       const road = address.road || address.pedestrian || "";
       if (!result.display_name || !Number.isFinite(lat) || !Number.isFinite(lng) || !roadMatches(variant, road)) continue;
       collected.push({
-        name: streetLabel(address, result.display_name),
+        name: areaLabel(address, result.display_name),
         label: result.display_name,
         lat,
         lng,
@@ -215,6 +215,7 @@ async function locationIqPlaces(query: string): Promise<KnownPlace[]> {
     countrycodes: "za",
     dedupe: "1",
     normalizecity: "1",
+    tag: "place:city,place:town,place:suburb,place:neighbourhood,place:village,place:hamlet",
   });
   const response = await fetch(`https://api.locationiq.com/v1/autocomplete?${params}`, {
     signal: AbortSignal.timeout(8_000),
@@ -238,8 +239,11 @@ async function locationIqPlaces(query: string): Promise<KnownPlace[]> {
       const lat = Number(result.lat);
       const lng = Number(result.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const name = result.display_place || result.display_name?.split(",")[0] || "Place";
+      const lastWord = name.split(/\s+/).at(-1)?.toLowerCase().replace(".", "") ?? "";
+      if (STREET_WORDS.has(lastWord)) return null;
       return {
-        name: result.display_place || result.display_name?.split(",")[0] || "Place",
+        name,
         label: result.display_name || result.display_place || "",
         lat,
         lng,
@@ -262,17 +266,15 @@ type StreetAddress = {
   country?: string;
 };
 
-function streetLabel(address: StreetAddress, displayName: string) {
-  const road = address.road || address.pedestrian;
-  const number = address.house_number?.trim();
-  if (number && road) return `${number} ${road}`;
-  if (road) return road;
+function areaLabel(address: StreetAddress, displayName: string) {
   const suburb = [address.suburb, address.neighbourhood, address.town, address.city, address.village].find(
     (part) => part && !/ward/i.test(part),
   );
   if (suburb) return suburb;
   const first = displayName.split(",")[0]?.trim() || "Near you";
-  return /ward/i.test(first) ? "Near you" : first;
+  const lastWord = first.split(/\s+/).at(-1)?.toLowerCase().replace(".", "") ?? "";
+  if (/ward/i.test(first) || STREET_WORDS.has(lastWord)) return address.city || address.town || "Near you";
+  return first;
 }
 
 async function locationIqReverse(lat: string, lng: string): Promise<KnownPlace | null> {
@@ -284,7 +286,7 @@ async function locationIqReverse(lat: string, lng: string): Promise<KnownPlace |
     lon: lng,
     format: "json",
     addressdetails: "1",
-    zoom: "18",
+    zoom: "14",
     normalizecity: "1",
   });
   const response = await fetch(`https://us1.locationiq.com/v1/reverse?${params}`, {
@@ -303,7 +305,7 @@ async function locationIqReverse(lat: string, lng: string): Promise<KnownPlace |
   if (!result.display_name) return null;
   const address = result.address ?? {};
   return {
-    name: streetLabel(address, result.display_name),
+    name: areaLabel(address, result.display_name),
     label: result.display_name,
     lat: Number(lat),
     lng: Number(lng),
@@ -343,12 +345,13 @@ function placeFromMapbox(feature: MapboxFeature): KnownPlace | null {
   const lng = properties.coordinates?.longitude ?? feature.geometry?.coordinates?.[0];
   const lat = properties.coordinates?.latitude ?? feature.geometry?.coordinates?.[1];
   if (typeof lat !== "number" || typeof lng !== "number") return null;
-  const street = context.address?.street_name || context.street?.name || "";
-  const number = context.address?.address_number?.trim();
-  const name = number && street ? `${number} ${street}` : properties.name || street || "Place";
   const area = [context.neighborhood?.name, context.locality?.name, context.place?.name, context.region?.name].filter(
     (part, index, parts): part is string => Boolean(part) && parts.indexOf(part) === index && !/ward/i.test(part),
   );
+  const kind = properties.feature_type;
+  const named = properties.name?.trim() && !/ward/i.test(properties.name) ? properties.name.trim() : "";
+  const name =
+    kind === "address" || kind === "street" ? area[0] || "Place" : named || area[0] || "Place";
   return {
     name,
     label: properties.full_address || [name, properties.place_formatted || area.join(", ")].filter(Boolean).join(", "),
@@ -376,66 +379,33 @@ async function mapboxForward(params: URLSearchParams) {
   return body.features ?? [];
 }
 
+const AREA_TYPES = new Set(["neighborhood", "locality", "place", "district"]);
+
 async function mapboxPlaces(query: string, near?: { lat: number; lng: number }): Promise<KnownPlace[]> {
-  if (!mapboxToken()) {
-    if (isAddressQuery(query)) console.error("MAPBOX_ACCESS_TOKEN is empty, so street search cannot use Mapbox.");
-    return [];
-  }
-  const typedNumber = query.match(/^\s*(\d+[a-z]?)\b/i)?.[1];
-  const street = query.replace(/^\s*\d+[a-z]?\s+/i, "").trim();
-  const addressSearch = isAddressQuery(query);
-  const suburb = near ? nearestKnownPlace(near.lat, near.lng)?.name : undefined;
-  const requests: URLSearchParams[] = [];
-  const withBias = (params: URLSearchParams) => {
-    params.set("country", "za");
-    params.set("limit", "5");
-    if (near) params.set("proximity", `${near.lng},${near.lat}`);
-    return params;
-  };
-
-  if (addressSearch && street) {
-    for (const variant of addressVariants(street)) {
-      const structured = withBias(new URLSearchParams({ autocomplete: "false" }));
-      structured.set("street", variant);
-      if (typedNumber) structured.set("address_number", typedNumber);
-      if (suburb && !new RegExp(suburb, "i").test(query)) structured.set("place", suburb);
-      requests.push(structured);
-    }
-    const loose = withBias(new URLSearchParams({ q: query, types: "address,street", autocomplete: typedNumber ? "false" : "true" }));
-    requests.push(loose);
-  } else {
-    requests.push(
-      withBias(
-        new URLSearchParams({
-          q: query,
-          limit: "8",
-          autocomplete: "true",
-          types: "address,street,poi,neighborhood,locality,place",
-        }),
-      ),
-    );
-  }
-
-  const features = (await Promise.all(requests.map((params) => mapboxForward(params)))).flat();
+  if (!mapboxToken()) return [];
+  const params = new URLSearchParams({
+    q: query,
+    country: "za",
+    limit: "5",
+    autocomplete: "true",
+    types: "neighborhood,locality,place,district",
+  });
+  if (near) params.set("proximity", `${near.lng},${near.lat}`);
+  const features = await mapboxForward(params);
   const places = features
-    .map((feature) => {
+    .map((feature, index) => {
+      if (!AREA_TYPES.has(feature.properties?.feature_type ?? "")) return null;
       const place = placeFromMapbox(feature);
       if (!place) return null;
-      const road = feature.properties?.context?.address?.street_name || feature.properties?.context?.street?.name || place.name;
-      if (addressSearch && street && !roadMatches(query, road) && !roadMatches(query, place.name)) return null;
-      const number = feature.properties?.context?.address?.address_number?.toLowerCase();
-      const numberRank = !typedNumber ? 0 : number === typedNumber.toLowerCase() ? 0 : number ? 1 : 2;
-      const typeRank = feature.properties?.feature_type === "address" ? 0 : feature.properties?.feature_type === "street" ? 1 : 2;
+      const kind = feature.properties?.feature_type;
+      const typeRank = kind === "neighborhood" || kind === "locality" ? 0 : kind === "place" ? 1 : 2;
       const distance = near ? kmBetween(near.lat, near.lng, place.lat, place.lng) : 0;
-      return { place, rank: numberRank * 1000 + typeRank * 100 + distance };
+      return { place, rank: typeRank * 40 + distance * 0.15 + index };
     })
     .filter((item): item is { place: KnownPlace; rank: number } => item !== null)
     .sort((left, right) => left.rank - right.rank)
     .map((item) => item.place);
-  const unique = places.filter((place, index) => places.findIndex((item) => item.label === place.label) === index);
-  if (!near || !addressSearch) return unique;
-  const nearby = unique.filter((place) => kmBetween(near.lat, near.lng, place.lat, place.lng) <= 18);
-  return nearby.length > 0 ? nearby : unique.slice(0, 3);
+  return places.filter((place, index) => places.findIndex((item) => item.label === place.label) === index);
 }
 
 async function mapboxReverse(lat: string, lng: string): Promise<KnownPlace | null> {
@@ -445,7 +415,7 @@ async function mapboxReverse(lat: string, lng: string): Promise<KnownPlace | nul
     access_token: token,
     longitude: lng,
     latitude: lat,
-    types: "address",
+    types: "neighborhood,locality,place",
     limit: "1",
     language: "en",
   });
@@ -458,14 +428,11 @@ async function mapboxReverse(lat: string, lng: string): Promise<KnownPlace | nul
     return null;
   }
   const body = (await response.json()) as { features?: MapboxFeature[] };
-  const feature = body.features?.[0];
+  const feature = body.features?.find((item) => AREA_TYPES.has(item.properties?.feature_type ?? "") && item.properties?.name && !/ward/i.test(item.properties.name));
   const place = feature ? placeFromMapbox(feature) : null;
-  if (!place || !feature) return null;
-  const street = feature.properties?.context?.street?.name || feature.properties?.context?.address?.street_name;
-  const metres = kmBetween(Number(lat), Number(lng), place.lat, place.lng);
+  if (!place) return null;
   return {
     ...place,
-    name: metres <= 0.12 ? place.name : street || place.name,
     lat: Number(lat),
     lng: Number(lng),
   };
@@ -475,7 +442,7 @@ async function googlePlaces(query: string): Promise<KnownPlace[]> {
   const key = process.env.GOOGLE_MAPS_API_KEY?.trim();
   if (!key) return [];
   const autocomplete = await fetch(
-    `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:za&key=${encodeURIComponent(key)}`,
+    `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:za&types=${encodeURIComponent("(regions)")}&key=${encodeURIComponent(key)}`,
     { signal: AbortSignal.timeout(8_000) },
   );
   if (!autocomplete.ok) return [];
@@ -555,6 +522,7 @@ async function openStreetMapSuggestions(query: string): Promise<KnownPlace[]> {
       const properties = feature.properties ?? {};
       if (properties.countrycode && properties.countrycode !== "ZA") return [];
       if (typeof lat !== "number" || typeof lng !== "number") return [];
+      if (properties.type === "street" || properties.type === "house") return [];
       const name = properties.name || properties.locality || properties.street || properties.city;
       if (!name) return [];
       const label = [name, properties.district, properties.city, properties.state, properties.country]
@@ -642,7 +610,7 @@ export async function GET(request: Request) {
       if (keyed && (!keyed.country || keyed.country === "South Africa")) {
         return NextResponse.json({ place: keyed });
       }
-      const endpoint = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`;
+      const endpoint = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=14&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`;
       const response = await fetch(endpoint, {
         headers: {
           accept: "application/json",
@@ -665,7 +633,7 @@ export async function GET(request: Request) {
       }
       const place = {
         ...placeFromResult(result),
-        name: streetLabel(result.address ?? {}, result.display_name),
+        name: areaLabel(result.address ?? {}, result.display_name),
         lat: Number(lat),
         lng: Number(lng),
       };
@@ -677,13 +645,15 @@ export async function GET(request: Request) {
     }
 
     const typed = query ?? "";
+    if (isAddressQuery(typed)) {
+      if (localMatches.length > 0) return NextResponse.json({ places: localMatches.slice(0, 8) });
+      return NextResponse.json({ error: "Search for a suburb, area, or city." }, { status: 404 });
+    }
     const nearLat = Number(url.searchParams.get("nearLat"));
     const nearLng = Number(url.searchParams.get("nearLng"));
     const near = Number.isFinite(nearLat) && Number.isFinite(nearLng) ? { lat: nearLat, lng: nearLng } : undefined;
     const fromMapbox = await mapboxPlaces(typed, near);
     if (fromMapbox.length > 0) return NextResponse.json({ places: fromMapbox.slice(0, 8) });
-    const fromAddress = isAddressQuery(typed) ? await locationIqAddresses(typed, near) : [];
-    if (fromAddress.length > 0) return NextResponse.json({ places: fromAddress.slice(0, 8) });
     const fromLocationIq = await locationIqPlaces(typed);
     const fromGoogle = fromLocationIq.length > 0 ? [] : await googlePlaces(typed);
     const fromMap =

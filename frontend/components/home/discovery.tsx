@@ -396,7 +396,7 @@ function CitySearch({
       {open && query.trim().length > 0 && (
         <ul
           role="listbox"
-          className="mt-2 overflow-hidden rounded-2xl border border-line bg-bg"
+          className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
         >
           {hits.length === 0 ? (
             <li className="px-4 py-4 font-display text-lg italic text-ink-muted">Nothing under that name.</li>

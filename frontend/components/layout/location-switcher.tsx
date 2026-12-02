@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { getCity } from "@/lib/cities";
@@ -39,6 +40,7 @@ export function LocationSwitcher() {
   const [locating, setLocating] = useState(false);
   const [searching, setSearching] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   const currentParams = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const city = getCity(currentParams.get("city"));
@@ -46,6 +48,8 @@ export function LocationSwitcher() {
     ? "Finding location…"
     : currentParams.get("location") ?? place?.name ?? city.name;
   const isEventView = pathname.startsWith("/event/");
+
+  useEffect(() => setMounted(true), []);
 
   const setCurrentLocation = useCallback((nextPlace: Place) => {
     setPlace(nextPlace);
@@ -231,20 +235,28 @@ export function LocationSwitcher() {
           <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
         </svg>
       </button>
-      {refreshNotice && (
-        <p role="status" className="fixed bottom-4 left-4 z-[70] max-w-sm rounded-2xl border border-line bg-surface p-3 text-sm text-ink shadow-card">
-          {refreshNotice}
-        </p>
-      )}
-      {gpsError && !open && (
-        <p role="status" className="fixed bottom-4 left-4 z-[70] max-w-sm rounded-2xl border border-line bg-surface p-3 text-sm text-error shadow-card">
-          {gpsError}
-        </p>
-      )}
+      {mounted &&
+        createPortal(
+          <>
+            {refreshNotice && (
+              <p role="status" className="fixed bottom-4 left-4 z-[80] max-w-sm rounded-2xl border border-line bg-surface p-3 text-sm text-ink shadow-card">
+                {refreshNotice}
+              </p>
+            )}
+            {gpsError && !open && (
+              <p role="status" className="fixed bottom-4 left-4 z-[80] max-w-sm rounded-2xl border border-line bg-surface p-3 text-sm text-error shadow-card">
+                {gpsError}
+              </p>
+            )}
+          </>,
+          document.body,
+        )}
 
-      <AnimatePresence>
-        {open && (
-          <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+      {mounted &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+          <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center">
             <motion.button
               type="button"
               aria-label="Close location"
@@ -252,7 +264,7 @@ export function LocationSwitcher() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setOpen(false)}
+              onMouseDown={() => setOpen(false)}
             />
             <motion.div
               role="dialog"
@@ -262,7 +274,7 @@ export function LocationSwitcher() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 32, opacity: 0 }}
               transition={springSnappy}
-              className="relative z-10 w-full max-w-xl rounded-t-[28px] border border-line bg-surface-elevated p-5 shadow-card sm:rounded-[28px] sm:p-7"
+              className="relative z-10 max-h-[min(92dvh,40rem)] w-full max-w-xl overflow-y-auto rounded-t-[28px] border border-line bg-surface-elevated p-5 shadow-card sm:rounded-[28px] sm:p-7"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -293,12 +305,12 @@ export function LocationSwitcher() {
                 Uses your approximate location. You can search for any other place instead.
               </p>
               <label className="mt-5 block">
-                <span className="sr-only">Search a street address, suburb, or city</span>
+                <span className="sr-only">Search a suburb, area, or city</span>
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search a street address, suburb, or city"
-                  className="h-12 w-full rounded-2xl border border-line bg-surface px-4 font-sans text-[15px] text-ink outline-none placeholder:text-ink-muted"
+                  placeholder="Search a suburb, area, or city"
+                  className="h-12 w-full rounded-2xl border border-line bg-surface px-4 font-sans text-[15px] text-ink outline-none placeholder:text-ink-muted focus:border-ember"
                   autoFocus
                 />
               </label>
@@ -323,8 +335,10 @@ export function LocationSwitcher() {
               </ul>
             </motion.div>
           </div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </>
   );
 }

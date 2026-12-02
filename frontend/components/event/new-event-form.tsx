@@ -251,7 +251,7 @@ export function NewEventForm() {
               setQuery(event.target.value);
               setPlace(null);
             }}
-            placeholder="Search any city, town, or place"
+            placeholder="Search a suburb, area, or city"
             className="h-12 w-full rounded-2xl border border-line bg-surface px-4 outline-none focus:border-ember"
           />
           {places.length > 0 && (
