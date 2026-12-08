@@ -41,6 +41,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/go/") ||
     pathname === "/api/locations" ||
     pathname === "/auth/callback" ||
+    pathname === "/privacy" ||
     pathname === "/api/cron/scrape-events";
 
   if (!data.user && !publicRoute) {
