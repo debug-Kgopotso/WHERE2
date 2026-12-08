@@ -28,7 +28,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
-  const authScreen = pathname === "/login" || pathname === "/signup";
+  const authScreen = pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password";
   const publicFile = /\.[a-z0-9]+$/i.test(pathname);
   const browsingEvent = pathname.startsWith("/event/") && !pathname.endsWith("/edit");
   const browsingHost = pathname.startsWith("/host/") && pathname !== "/host/new";
@@ -50,7 +50,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (data.user && authScreen) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL(pathname === "/forgot-password" ? "/account/password" : "/", request.url));
   }
 
   return response;

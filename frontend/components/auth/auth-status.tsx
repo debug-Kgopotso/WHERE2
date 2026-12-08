@@ -37,6 +37,12 @@ export function AuthStatus() {
 
   return (
     <>
+      <Link
+        href="/account/password"
+        className="rounded-full px-3 py-2 font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted hover:text-ink"
+      >
+        Password
+      </Link>
       <button
         type="button"
         onClick={async () => {

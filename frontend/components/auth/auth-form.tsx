@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { authRedirect } from "@/lib/cn";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { MonoLabel } from "@/components/ui/mono-label";
 
@@ -81,7 +82,7 @@ export function AuthForm() {
         return;
       }
 
-      const callback = new URL("/auth/callback", window.location.origin);
+      const callback = new URL(authRedirect("/auth/callback"));
       callback.searchParams.set("next", safeNextPath(searchParams.get("next")));
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -161,6 +162,13 @@ export function AuthForm() {
           {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
         </button>
       </form>
+      {mode === "signin" && (
+        <p className="mt-4 text-center text-sm">
+          <Link href="/forgot-password" className="font-semibold text-ember">
+            Forgot password?
+          </Link>
+        </p>
+      )}
       <p className="mt-5 text-center text-sm text-ink-muted">
         {mode === "signin" ? "New here?" : "Already have an account?"}{" "}
         <Link
