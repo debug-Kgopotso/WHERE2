@@ -46,6 +46,7 @@ export function SiteFooter() {
       </Container>
       <Container className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-5">
         <MonoLabel>© 2026 WHERE2 · South Africa</MonoLabel>
+        <MonoLabel>Created by Kgopotso Poopedi</MonoLabel>
         <Link href="/privacy" className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted hover:text-ember">
           Privacy
         </Link>
