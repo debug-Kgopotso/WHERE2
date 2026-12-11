@@ -158,10 +158,11 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (!userData.user) throw new Error("Sign in before editing an event.");
+      const userId = userData.user.id;
 
       async function storeFile(file: File) {
         const compressed = await compressImage(file);
-        const path = `${userData.user.id}/${crypto.randomUUID()}.webp`;
+        const path = `${userId}/${crypto.randomUUID()}.webp`;
         const { error: uploadError } = await supabase.storage.from("event-images").upload(path, compressed, {
           contentType: "image/webp",
           cacheControl: "31536000",
