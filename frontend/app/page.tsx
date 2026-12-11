@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OpeningCurtain } from "@/components/brand/opening-curtain";
 import { Discovery } from "@/components/home/discovery";
 import { getCity } from "@/lib/cities";
 import { firstParam, siteUrl } from "@/lib/cn";
@@ -86,6 +87,7 @@ export default async function HomePage({ searchParams }: { searchParams: Search 
 
   return (
     <>
+      <OpeningCurtain />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <h1 className="sr-only">Where to in {city.name}</h1>
       <Discovery

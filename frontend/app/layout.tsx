@@ -16,7 +16,7 @@ const fraunces = Fraunces({
   style: ["normal", "italic"],
 });
 
-const themeBoot = `(function(){try{var d=localStorage.getItem("where2-theme")==="dark";if(d)document.documentElement.classList.add("dark");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#0A0A08":"#F4F1EA");var q=new URLSearchParams(location.search);var filtered=q.get("cat")||q.get("when")||q.get("price")||q.get("km")||q.get("q");document.documentElement.dataset.cover=filtered?"paper":"photo";}catch(e){}})();`;
+const themeBoot = `(function(){try{var d=localStorage.getItem("where2-theme")==="dark";if(d)document.documentElement.classList.add("dark");var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#0A0A08":"#F4F1EA");var q=new URLSearchParams(location.search);var filtered=q.get("cat")||q.get("when")||q.get("price")||q.get("km")||q.get("q");document.documentElement.dataset.cover=filtered?"paper":"photo";if(sessionStorage.getItem("where2-opened")==="1")document.documentElement.dataset.opened="1";}catch(e){}})();`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),

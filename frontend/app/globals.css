@@ -148,6 +148,89 @@ html[data-cover="paper"] header[data-overlay="true"] .cover-nav {
   color: var(--ink-muted);
 }
 
+.opening-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.opening-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 51%;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 42%, color-mix(in srgb, var(--ember) 18%, transparent), transparent 68%),
+    var(--bg);
+  transition: transform 1.05s cubic-bezier(0.76, 0, 0.18, 1);
+}
+
+.opening-panel-left {
+  left: 0;
+  box-shadow: 16px 0 40px rgba(14, 14, 12, 0.08);
+}
+
+.opening-panel-right {
+  right: 0;
+  box-shadow: -16px 0 40px rgba(14, 14, 12, 0.08);
+}
+
+.opening-curtain.is-open .opening-panel-left {
+  transform: translateX(-105%);
+}
+
+.opening-curtain.is-open .opening-panel-right {
+  transform: translateX(105%);
+}
+
+.opening-mark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  pointer-events: none;
+  animation: opening-mark-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.opening-curtain.is-open .opening-mark {
+  animation: opening-mark-out 0.65s ease forwards;
+}
+
+.opening-line {
+  margin: 0;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-style: italic;
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+  color: var(--ink-muted);
+}
+
+@keyframes opening-mark-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes opening-mark-out {
+  to {
+    opacity: 0;
+    transform: translateY(-18px) scale(1.04);
+  }
+}
+
+html[data-opened="1"] .opening-curtain {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
