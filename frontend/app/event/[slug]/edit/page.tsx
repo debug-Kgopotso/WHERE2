@@ -43,10 +43,11 @@ export default async function EditEventPage({ params }: { params: { slug: string
       id: photo.id,
       url: photo.url,
       storagePath: typeof photo.storage_path === "string" ? photo.storage_path : null,
+      sortOrder: typeof photo.sort_order === "number" ? photo.sort_order : 0,
     }));
 
   if (images.length === 0 && typeof event.poster_url === "string" && event.poster_url) {
-    images.push({ id: "", url: event.poster_url, storagePath: null });
+    images.push({ id: "", url: event.poster_url, storagePath: null, sortOrder: 0 });
   }
 
   return (

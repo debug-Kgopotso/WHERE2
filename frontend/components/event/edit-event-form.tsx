@@ -7,7 +7,7 @@ import { CATEGORIES } from "@/lib/categories";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { MonoLabel } from "@/components/ui/mono-label";
 
-export type EditableImage = { id: string; url: string; storagePath: string | null };
+export type EditableImage = { id: string; url: string; storagePath: string | null; sortOrder: number };
 
 type Place = { name: string; label: string; lat: number; lng: number; placeId?: string };
 
@@ -32,7 +32,7 @@ type EditableEvent = {
   images: EditableImage[];
 };
 
-const MAX_PHOTOS = 6;
+const MAX_SUPPORTING = 12;
 
 async function compressImage(file: File) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -80,7 +80,9 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
   const [price, setPrice] = useState(event.price);
   const [ageRestriction, setAgeRestriction] = useState(event.age);
   const [ticketUrl, setTicketUrl] = useState(event.ticketUrl);
-  const [kept, setKept] = useState(event.images);
+  const [thumbnail, setThumbnail] = useState<EditableImage | null>(event.images[0] ?? null);
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [kept, setKept] = useState(event.images.slice(1));
   const [additions, setAdditions] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -123,13 +125,12 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
       setErrorMessage("Choose a result from the location search.");
       return;
     }
-    const total = kept.length + additions.length;
-    if (total < 1) {
-      setErrorMessage("Keep or add at least one photo.");
+    if (!thumbnail && !thumbnailFile) {
+      setErrorMessage("Keep or choose a thumbnail.");
       return;
     }
-    if (total > MAX_PHOTOS) {
-      setErrorMessage(`An event can have up to ${MAX_PHOTOS} photos.`);
+    if (kept.length + additions.length > MAX_SUPPORTING) {
+      setErrorMessage(`An event can have up to ${MAX_SUPPORTING} supporting photos.`);
       return;
     }
     if (endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
@@ -158,8 +159,7 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
       if (userError) throw userError;
       if (!userData.user) throw new Error("Sign in before editing an event.");
 
-      const stored = [];
-      for (const file of additions) {
+      async function storeFile(file: File) {
         const compressed = await compressImage(file);
         const path = `${userData.user.id}/${crypto.randomUUID()}.webp`;
         const { error: uploadError } = await supabase.storage.from("event-images").upload(path, compressed, {
@@ -170,10 +170,14 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
         if (uploadError) throw uploadError;
         uploadedPaths.push(path);
         const { data: publicUrl } = supabase.storage.from("event-images").getPublicUrl(path);
-        stored.push({ url: publicUrl.publicUrl, storage_path: path });
+        return { url: publicUrl.publicUrl, storage_path: path };
       }
 
-      const removed = event.images.filter((image) => image.id && !kept.some((photo) => photo.id === image.id));
+      const uploadedThumb = thumbnailFile ? await storeFile(thumbnailFile) : null;
+      const stored = [];
+      for (const file of additions) stored.push(await storeFile(file));
+
+      const removed = event.images.slice(1).filter((image) => image.id && !kept.some((photo) => photo.id === image.id));
       if (removed.length > 0) {
         const { error: deleteError } = await supabase
           .from("event_images")
@@ -187,13 +191,33 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
         }
       }
 
+      if (uploadedThumb) {
+        const { error: thumbError } = await supabase.from("event_images").insert({
+          event_id: event.id,
+          url: uploadedThumb.url,
+          storage_path: uploadedThumb.storage_path,
+          sort_order: 0,
+        });
+        if (thumbError) throw thumbError;
+        const previous = event.images[0];
+        if (previous?.id) {
+          const { error: deleteThumbError } = await supabase.from("event_images").delete().eq("id", previous.id);
+          if (deleteThumbError) throw deleteThumbError;
+          if (previous.storagePath) {
+            const { error: storageError } = await supabase.storage.from("event-images").remove([previous.storagePath]);
+            if (storageError) console.error("Could not remove the previous thumbnail.", storageError.message);
+          }
+        }
+      }
+
+      const nextSort = kept.reduce((max, image) => Math.max(max, image.sortOrder), 0) + 1;
       if (stored.length > 0) {
         const { error: insertError } = await supabase.from("event_images").insert(
           stored.map((photo, index) => ({
             event_id: event.id,
             url: photo.url,
             storage_path: photo.storage_path,
-            sort_order: kept.length + index,
+            sort_order: Math.max(nextSort, 1) + index,
           })),
         );
         if (insertError) throw insertError;
@@ -205,12 +229,21 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
           event_id: event.id,
           url: legacy.url,
           storage_path: legacy.storagePath,
-          sort_order: Math.max(kept.findIndex((image) => !image.id), 0),
+          sort_order: Math.max(nextSort, 1),
         });
         if (legacyError) throw legacyError;
       }
+      if (!uploadedThumb && thumbnail && !thumbnail.id) {
+        const { error: legacyThumbError } = await supabase.from("event_images").insert({
+          event_id: event.id,
+          url: thumbnail.url,
+          storage_path: thumbnail.storagePath,
+          sort_order: 0,
+        });
+        if (legacyThumbError) throw legacyThumbError;
+      }
 
-      const thumbnail = kept[0]?.url ?? stored[0]?.url ?? null;
+      const posterUrl = uploadedThumb?.url ?? thumbnail?.url ?? null;
       const { error: updateError } = await supabase
         .from("events")
         .update({
@@ -229,7 +262,7 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
           price_info: price.trim() || "See event listing",
           age_restriction: ageRestriction.trim() || null,
           external_ticket_url: safeTicketUrl || null,
-          poster_url: thumbnail,
+          poster_url: posterUrl,
         })
         .eq("id", event.id);
       if (updateError) throw updateError;
@@ -274,7 +307,7 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
         Edit this event.
       </h1>
       <p className="mt-4 max-w-xl text-sm leading-relaxed text-ink-muted">
-        Changes show on the event page as soon as you save. The first photo that remains is the thumbnail on the board.
+        Changes show on the event page as soon as you save. The thumbnail is the photo on the board. Supporting photos stay on the event page.
       </p>
       <form className="mt-9 space-y-5" onSubmit={save}>
         <Field label="Event title">
@@ -352,7 +385,27 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
           <input type="url" maxLength={2000} value={ticketUrl} onChange={(input) => setTicketUrl(input.target.value)} />
         </Field>
         <div>
-          <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.08em]">Photos</span>
+          <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.08em]">Thumbnail</span>
+          {thumbnail && (
+            <div className="relative h-40 w-40 overflow-hidden rounded-2xl border border-line bg-bg">
+              <Image src={thumbnail.url} alt="" fill unoptimized sizes="160px" className="object-cover" />
+            </div>
+          )}
+          <label className="mt-4 block">
+            <span className="mb-2 block text-sm text-ink-muted">
+              {thumbnail ? "Replace the thumbnail." : "Choose a thumbnail."} This photo is the one on the board.
+            </span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(input) => setThumbnailFile(input.target.files?.[0] ?? null)}
+              className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
+            />
+            {thumbnailFile && <span className="mt-2 block text-xs text-ink-muted">{thumbnailFile.name}</span>}
+          </label>
+        </div>
+        <div>
+          <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.08em]">Supporting photos</span>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
             {kept.map((image) => (
               <div key={image.id || image.url} className="relative aspect-square overflow-hidden rounded-2xl border border-line bg-bg">
@@ -368,13 +421,13 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
             ))}
           </div>
           <label className="mt-4 block">
-            <span className="mb-2 block text-sm text-ink-muted">Add photos. Up to {MAX_PHOTOS} in total.</span>
+            <span className="mb-2 block text-sm text-ink-muted">Add supporting photos. Up to {MAX_SUPPORTING} on the event page.</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               multiple
               onChange={(input) => {
-                const room = MAX_PHOTOS - kept.length;
+                const room = MAX_SUPPORTING - kept.length;
                 setAdditions(Array.from(input.target.files ?? []).slice(0, Math.max(room, 0)));
               }}
               className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"

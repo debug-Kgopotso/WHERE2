@@ -57,6 +57,7 @@ export function NewEventForm() {
   const [price, setPrice] = useState("");
   const [ageRestriction, setAgeRestriction] = useState("");
   const [ticketUrl, setTicketUrl] = useState("");
+  const [thumbnail, setThumbnail] = useState<File | null>(null);
   const [images, setImages] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -99,12 +100,12 @@ export function NewEventForm() {
       setErrorMessage("Choose a result from the location search.");
       return;
     }
-    if (images.length === 0) {
-      setErrorMessage("Choose at least one event image.");
+    if (!thumbnail) {
+      setErrorMessage("Choose a thumbnail.");
       return;
     }
-    if (images.length > 6) {
-      setErrorMessage("Choose up to 6 images. The first one is the thumbnail.");
+    if (images.length > 12) {
+      setErrorMessage("Choose up to 12 supporting photos.");
       return;
     }
     if (endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
@@ -140,7 +141,7 @@ export function NewEventForm() {
 
       const eventSlug = `${slugify(title)}-${crypto.randomUUID().slice(0, 8)}`;
       const stored = [];
-      for (const file of images) {
+      for (const file of [thumbnail, ...images]) {
         const compressed = await compressImage(file);
         const path = `${userData.user.id}/${crypto.randomUUID()}.webp`;
         const { error: uploadError } = await supabase.storage
@@ -305,13 +306,22 @@ export function NewEventForm() {
             placeholder="https://"
           />
         </Field>
-        <Field label="Photos, up to 6. The first photo is the thumbnail.">
+        <Field label="Thumbnail. This is the photo on the board.">
           <input
             required
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => setThumbnail(event.target.files?.[0] ?? null)}
+            className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
+          />
+          {thumbnail && <span className="mt-2 block text-xs text-ink-muted">{thumbnail.name}</span>}
+        </Field>
+        <Field label="Supporting photos, up to 12. These show on the event page.">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
             multiple
-            onChange={(event) => setImages(Array.from(event.target.files ?? []).slice(0, 6))}
+            onChange={(event) => setImages(Array.from(event.target.files ?? []).slice(0, 12))}
             className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
           />
           {images.length > 0 && <span className="mt-2 block text-xs text-ink-muted">{images.length} selected</span>}
