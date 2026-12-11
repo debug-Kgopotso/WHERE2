@@ -18,13 +18,13 @@ export function OpeningCurtain() {
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const openTimer = window.setTimeout(() => setOpen(true), 980);
+    const openTimer = window.setTimeout(() => setOpen(true), 2980);
     const doneTimer = window.setTimeout(() => {
       window.sessionStorage.setItem("where2-opened", "1");
       document.documentElement.dataset.opened = "1";
       document.body.style.overflow = previousOverflow;
       setGone(true);
-    }, 2100);
+    }, 4100);
 
     return () => {
       window.clearTimeout(openTimer);

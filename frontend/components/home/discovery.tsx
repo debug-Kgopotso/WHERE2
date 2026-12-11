@@ -206,7 +206,21 @@ function DeviceLocation() {
   }
 
   useEffect(() => {
-    void locate();
+    function start() {
+      void locate();
+    }
+    if (document.documentElement.dataset.opened === "1") {
+      start();
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.dataset.opened === "1") {
+        observer.disconnect();
+        start();
+      }
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-opened"] });
+    return () => observer.disconnect();
   }, [router]);
 
   return (
