@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { CATEGORIES } from "@/lib/categories";
+import { prepareEventImage } from "@/lib/event-image";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { MonoLabel } from "@/components/ui/mono-label";
 
@@ -33,31 +34,6 @@ type EditableEvent = {
 };
 
 const MAX_SUPPORTING = 12;
-
-async function compressImage(file: File) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-    throw new Error("Choose a JPEG, PNG, or WebP image.");
-  }
-  if (file.size > 10 * 1024 * 1024) throw new Error("Choose an image smaller than 10 MB.");
-
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 800 / image.width, 600 / image.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser could not process the image.");
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-
-  for (const quality of [0.8, 0.68, 0.56, 0.44]) {
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", quality),
-    );
-    if (blob && blob.size <= 512 * 1024) return blob;
-  }
-  throw new Error("This image could not be compressed below 512 KB. Choose a simpler image.");
-}
 
 export function EditEventForm({ event }: { event: EditableEvent }) {
   const router = useRouter();
@@ -161,10 +137,10 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
       const userId = userData.user.id;
 
       async function storeFile(file: File) {
-        const compressed = await compressImage(file);
-        const path = `${userId}/${crypto.randomUUID()}.webp`;
-        const { error: uploadError } = await supabase.storage.from("event-images").upload(path, compressed, {
-          contentType: "image/webp",
+        const prepared = await prepareEventImage(file);
+        const path = `${userId}/${crypto.randomUUID()}.${prepared.extension}`;
+        const { error: uploadError } = await supabase.storage.from("event-images").upload(path, prepared.blob, {
+          contentType: prepared.contentType,
           cacheControl: "31536000",
           upsert: false,
         });
@@ -398,7 +374,7 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
             </span>
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/*"
               onChange={(input) => setThumbnailFile(input.target.files?.[0] ?? null)}
               className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
             />
@@ -425,7 +401,7 @@ export function EditEventForm({ event }: { event: EditableEvent }) {
             <span className="mb-2 block text-sm text-ink-muted">Add supporting photos. Up to {MAX_SUPPORTING} on the event page.</span>
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/*"
               multiple
               onChange={(input) => {
                 const room = MAX_SUPPORTING - kept.length;

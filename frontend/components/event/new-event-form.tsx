@@ -3,35 +3,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES } from "@/lib/categories";
+import { prepareEventImage } from "@/lib/event-image";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { MonoLabel } from "@/components/ui/mono-label";
 
 type Place = { name: string; label: string; lat: number; lng: number; placeId?: string };
-
-async function compressImage(file: File) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-    throw new Error("Choose a JPEG, PNG, or WebP image.");
-  }
-  if (file.size > 10 * 1024 * 1024) throw new Error("Choose an image smaller than 10 MB.");
-
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 800 / image.width, 600 / image.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser could not process the image.");
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-
-  for (const quality of [0.8, 0.68, 0.56, 0.44]) {
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", quality),
-    );
-    if (blob && blob.size <= 512 * 1024) return blob;
-  }
-  throw new Error("This image could not be compressed below 512 KB. Choose a simpler image.");
-}
 
 function slugify(value: string) {
   return value
@@ -142,12 +118,12 @@ export function NewEventForm() {
       const eventSlug = `${slugify(title)}-${crypto.randomUUID().slice(0, 8)}`;
       const stored = [];
       for (const file of [thumbnail, ...images]) {
-        const compressed = await compressImage(file);
-        const path = `${userData.user.id}/${crypto.randomUUID()}.webp`;
+        const prepared = await prepareEventImage(file);
+        const path = `${userData.user.id}/${crypto.randomUUID()}.${prepared.extension}`;
         const { error: uploadError } = await supabase.storage
           .from("event-images")
-          .upload(path, compressed, {
-            contentType: "image/webp",
+          .upload(path, prepared.blob, {
+            contentType: prepared.contentType,
             cacheControl: "31536000",
             upsert: false,
           });
@@ -310,7 +286,7 @@ export function NewEventForm() {
           <input
             required
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/*"
             onChange={(event) => setThumbnail(event.target.files?.[0] ?? null)}
             className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
           />
@@ -319,7 +295,7 @@ export function NewEventForm() {
         <Field label="Supporting photos, up to 12. These show on the event page.">
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/*"
             multiple
             onChange={(event) => setImages(Array.from(event.target.files ?? []).slice(0, 12))}
             className="file:mr-3 file:rounded-full file:border-0 file:bg-sage-soft file:px-4 file:py-2 file:font-semibold file:text-sage"
